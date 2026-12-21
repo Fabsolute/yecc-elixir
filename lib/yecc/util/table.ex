@@ -12,6 +12,34 @@ defmodule Yecc.Util.Table do
   @table_closure :yecc_table_closure
   @table_reduce :yecc_table_reduce
 
+  def cleanup_tables() do
+    for table <- [
+          @table_state_id,
+          @table_goto,
+          @table_symbol,
+          @table_inverted_symbol,
+          @table_precedences,
+          @table_action
+        ],
+        :ets.whereis(table) != :undefined do
+      :ets.delete(table)
+    end
+
+    for agent <- [
+          @table_rhs,
+          @table_info,
+          @table_coded,
+          @table_closure,
+          @table_instance,
+          @table_reduce
+        ],
+        pid = Process.whereis(agent) do
+      Agent.stop(pid)
+    end
+
+    :ok
+  end
+
   def initialize_tables() do
     :ets.new(@table_state_id, [:set, :named_table])
     :ets.new(@table_goto, [:bag, :named_table])

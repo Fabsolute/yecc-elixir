@@ -23,6 +23,21 @@ defmodule Yecc do
   end
 
   defmacro __before_compile__(env) do
+    # The tables are global named ETS tables/Agents, so only one grammar may be
+    # compiled at a time (mix compiles files in parallel).
+    case :global.trans(
+           {:yecc_compile, self()},
+           fn -> compile_grammar(env) end,
+           [node()],
+           :infinity
+         ) do
+      :aborted -> raise "could not acquire the yecc compile lock"
+      result -> result
+    end
+  end
+
+  defp compile_grammar(env) do
+    Util.Table.cleanup_tables()
     Util.Table.initialize_tables()
 
     [
@@ -55,6 +70,8 @@ defmodule Yecc do
       |> Enum.map(&Module.get_attribute(env.module, &1))
 
     all_contents = (contents ++ table_contents) |> Macro.escape()
+
+    Util.Table.cleanup_tables()
 
     quote do
       def parse(tokens) do
@@ -131,7 +148,7 @@ defmodule Yecc do
   defmacro load(nil), do: nil
 
   defmacro load(file) do
-    [Path.dirname(__ENV__.file), file]
+    [Path.dirname(__CALLER__.file), file]
     |> Path.join()
     |> File.read!()
     |> Code.string_to_quoted!()
@@ -156,6 +173,20 @@ defmodule Yecc do
 
     if all != Enum.uniq(all) do
       raise "terminals and nonterminals should be unique"
+    end
+
+    if root not in nonterminals do
+      raise "root #{inspect(root)} is not a declared nonterminal"
+    end
+
+    for %Rule{symbols: [head | body]} <- rules do
+      if head not in nonterminals do
+        raise "rule head #{inspect(head)} is not a declared nonterminal"
+      end
+
+      for symbol <- body, symbol not in all do
+        raise "undeclared symbol #{inspect(symbol)} in rule for #{inspect(head)}"
+      end
     end
 
     precedences = Enum.map(precedences, &elem(&1, 0))
