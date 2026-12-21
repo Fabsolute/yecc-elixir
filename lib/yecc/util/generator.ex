@@ -1,11 +1,17 @@
 defmodule Yecc.Util.Generator do
   alias Yecc.Struct.{Reduce, Shift}
-  alias Yecc.Util.Table
+  alias Yecc.Util.{ShiftStates, Table}
 
   def generate_functions() do
-    Table.get_instance_parse_actions()
-    |> sort_parse_actions()
-    |> Table.store_instance_parse_actions()
+    parse_actions = Table.get_instance_parse_actions() |> sort_parse_actions()
+    Table.store_instance_parse_actions(parse_actions)
+
+    state_reprs = ShiftStates.find_identical_shift_states(parse_actions)
+    Table.store_instance_state_reprs(state_reprs)
+
+    parse_actions
+    |> ShiftStates.find_partial_shift_states(state_reprs)
+    |> Table.store_instance_partial_shift_states()
   end
 
   defp sort_parse_actions(list) do

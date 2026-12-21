@@ -60,7 +60,9 @@ defmodule Yecc do
         :rule_pointer_rhs,
         :rule_pointer_info,
         :get_states,
-        :parse_actions
+        :parse_actions,
+        :state_reprs,
+        :partial_shift_states
       ]
       |> Enum.map(&{&1, Util.Table.get_content(&1)})
 

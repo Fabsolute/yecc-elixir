@@ -195,8 +195,6 @@ defmodule Yecc.Util.Conflict do
     {symbol, n, {reduce_1, rule_number_1}, conflict}
   end
 
-  # Reduce/reduce conflicts (and unresolvable precedence conflicts) are
-  # errors in Erlang's yecc: they are recorded and reported at the end.
   defp conflict_error(conflict) do
     add_conflict(conflict)
     Table.store_conflict_error(conflict)

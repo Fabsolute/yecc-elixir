@@ -136,6 +136,22 @@ defmodule Yecc.Util.Table do
     store(@table_instance, :parse_actions, value)
   end
 
+  def store_instance_state_reprs(value) do
+    store(@table_instance, :state_reprs, value)
+  end
+
+  def store_instance_partial_shift_states(value) do
+    store(@table_instance, :partial_shift_states, value)
+  end
+
+  def get_instance_state_reprs() do
+    get(@table_instance, :state_reprs)
+  end
+
+  def get_instance_partial_shift_states() do
+    get(@table_instance, :partial_shift_states)
+  end
+
   def store_instance_state_table(value) do
     store(@table_instance, :state_table, value)
   end
@@ -243,6 +259,14 @@ defmodule Yecc.Util.Table do
 
   def get_content(:rule_pointer_to_rule) do
     get(@table_instance, :rule_pointer_to_rule)
+  end
+
+  def get_content(:state_reprs) do
+    get(@table_instance, :state_reprs)
+  end
+
+  def get_content(:partial_shift_states) do
+    get(@table_instance, :partial_shift_states)
   end
 
   def get_content(:get_states) do
