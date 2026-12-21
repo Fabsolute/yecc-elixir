@@ -47,10 +47,11 @@ defmodule Yecc do
       &Util.create_precedence_table/1,
       &Util.compute_parse_actions/1,
       &Util.action_conflicts/1,
-      &Util.report_conflicts/1,
-      &Util.generate_functions/1
+      &Util.report_conflicts/1
     ]
     |> Enum.each(& &1.(env.module))
+
+    generated = Util.generate_functions(env.module)
 
     table_contents =
       [
@@ -75,13 +76,52 @@ defmodule Yecc do
     Util.Table.cleanup_tables()
 
     quote do
-      def parse(tokens) do
-        {tokens, unquote(all_contents)}
+      @doc false
+      def yecc_tables, do: unquote(all_contents)
+
+      @doc """
+      Parses a list of tokens (`{category, anno, value}` or `{category, anno}`).
+      Returns `{:ok, value}` or `{:error, {anno, module, message}}`.
+      """
+      def parse(tokens) when is_list(tokens) do
+        yeccpars1(tokens ++ [{:__end__, yecc_end_anno(tokens)}], 0, [], [])
+      catch
+        :throw, {:error, {_, __MODULE__, _}} = error -> error
       end
 
       def return_error(line, message) do
         throw({:error, {line, __MODULE__, message}})
       end
+
+      def format_error(message) do
+        case message do
+          [_ | _] -> message |> List.flatten() |> Enum.map_join(&to_string/1)
+          _ -> to_string(message)
+        end
+      end
+
+      defp yecc_end_anno([]), do: 1
+      defp yecc_end_anno(tokens), do: tokens |> List.last() |> elem(1)
+
+      defp yeccpars1([t | ts], state, ss, stack) do
+        yeccpars2(state, elem(t, 0), ss, stack, t, ts)
+      end
+
+      defp yeccpars1([], _state, _ss, _stack) do
+        {:error, {:end_of_tokens, __MODULE__, ["unexpected end of tokens"]}}
+      end
+
+      defp yeccerror(token) do
+        text =
+          case token do
+            {_category, _anno, value} -> inspect(value)
+            {category, _anno} -> Atom.to_string(category)
+          end
+
+        {:error, {elem(token, 1), __MODULE__, ["syntax error before: ", text]}}
+      end
+
+      unquote_splicing(generated)
     end
   end
 

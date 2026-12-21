@@ -320,16 +320,16 @@ defmodule ElixirParser do
   ## Blocks
 
   do_block ~> do_eoe ex_end do
-    {do_end_meta(@1, @2), [[{handle_literal(ex_do, @1), {:__block__, [], []}}]]}
+    {do_end_meta(@1, @2), [[{handle_literal(:do, @1), {:__block__, [], []}}]]}
   end
   do_block ~> do_eoe stab end_eoe do
-    {do_end_meta(@1, @3), [[{handle_literal(ex_do, @1), build_stab(@2)}]]}
+    {do_end_meta(@1, @3), [[{handle_literal(:do, @1), build_stab(@2)}]]}
   end
   do_block ~> do_eoe block_list ex_end do
-    {do_end_meta(@1, @3), [[{handle_literal(ex_do, @1), {:__block__, [], []}} | @2]]}
+    {do_end_meta(@1, @3), [[{handle_literal(:do, @1), {:__block__, [], []}} | @2]]}
   end
   do_block ~> do_eoe stab_eoe block_list ex_end do
-    {do_end_meta(@1, @4), [[{handle_literal(ex_do, @1), build_stab(@2)} | @3]]}
+    {do_end_meta(@1, @4), [[{handle_literal(:do, @1), build_stab(@2)} | @3]]}
   end
   eoe ~> eol do @1 end
   eoe ~> pn_semicolon do @1 end
@@ -363,7 +363,7 @@ defmodule ElixirParser do
     build_op([], @2)
   end
   stab_expr ~> empty_paren when_op expr stab_op_eol_and_expr do
-    build_op([{ex_when, meta_from_token(@2), [@3]}], @4)
+    build_op([{:when, meta_from_token(@2), [@3]}], @4)
   end
   stab_expr ~> call_args_no_parens_all stab_op_eol_and_expr do
     build_op(unwrap_when(unwrap_splice(@1)), @2)
@@ -372,13 +372,13 @@ defmodule ElixirParser do
     build_op(unwrap_splice(@1), @2)
   end
   stab_expr ~> stab_parens_many when_op expr stab_op_eol_and_expr do
-    build_op([{ex_when, meta_from_token(@2), unwrap_splice(@1) ++ [@3]}], @4)
+    build_op([{:when, meta_from_token(@2), unwrap_splice(@1) ++ [@3]}], @4)
   end
 
   stab_op_eol_and_expr ~> stab_op_eol expr do {@1, @2} end
   stab_op_eol_and_expr ~> stab_op_eol do
     warn_empty_stab_clause(@1)
-    {@1, handle_literal(ex_nil, @1)}
+    {@1, handle_literal(nil, @1)}
   end
 
   block_item ~> block_eoe stab_eoe do
@@ -513,7 +513,7 @@ defmodule ElixirParser do
   dot_paren_identifier ~> matched_expr dot_op paren_identifier do build_dot(@2, @1, @3) end
 
   dot_call_identifier ~> dot_paren_identifier do @1 end
-  dot_call_identifier ~> matched_expr dot_call_op do {pn_dot, meta_from_token(@2), [@1]} end # Fun/local calls
+  dot_call_identifier ~> matched_expr dot_call_op do {:., meta_from_token(@2), [@1]} end # Fun/local calls
 
   # Function calls with no parentheses
 
@@ -586,12 +586,12 @@ defmodule ElixirParser do
 
   # KV
 
-  kw_eol ~> kw_identifier do handle_literal(exprs(@1), @1, [{format, keyword}]) end
-  kw_eol ~> kw_identifier eol do handle_literal(exprs(@1), @1, [{format, keyword}]) end
-  kw_eol ~> kw_identifier_safe do build_quoted_atom(@1, true, [{format, keyword}]) end
-  kw_eol ~> kw_identifier_safe eol do build_quoted_atom(@1, true, [{format, keyword}]) end
-  kw_eol ~> kw_identifier_unsafe do build_quoted_atom(@1, false, [{format, keyword}]) end
-  kw_eol ~> kw_identifier_unsafe eol do build_quoted_atom(@1, false, [{format, keyword}]) end
+  kw_eol ~> kw_identifier do handle_literal(exprs(@1), @1, [{:format, :keyword}]) end
+  kw_eol ~> kw_identifier eol do handle_literal(exprs(@1), @1, [{:format, :keyword}]) end
+  kw_eol ~> kw_identifier_safe do build_quoted_atom(@1, true, [{:format, :keyword}]) end
+  kw_eol ~> kw_identifier_safe eol do build_quoted_atom(@1, true, [{:format, :keyword}]) end
+  kw_eol ~> kw_identifier_unsafe do build_quoted_atom(@1, false, [{:format, :keyword}]) end
+  kw_eol ~> kw_identifier_unsafe eol do build_quoted_atom(@1, false, [{:format, :keyword}]) end
 
   kw_base ~> kw_eol container_expr do [{@1, @2}] end
   kw_base ~> kw_base pn_comma kw_eol container_expr do [{@3, @4} | @1] end
@@ -630,13 +630,13 @@ defmodule ElixirParser do
   # Tuple
 
   tuple ~> open_curly pn_rbrace do build_tuple(@1, [], @2) end
-  tuple ~> open_curly kw_data pn_rbrace do bad_keyword(@1, tuple) end
+  tuple ~> open_curly kw_data pn_rbrace do bad_keyword(@1, :tuple) end
   tuple ~> open_curly container_args close_curly do  build_tuple(@1, @2, @3) end
 
   # Bitstrings
 
   bitstring ~> open_bit pn_rshift do build_bit(@1, [], @2) end
-  bitstring ~> open_bit kw_data pn_rshift do bad_keyword(@1, bitstring) end
+  bitstring ~> open_bit kw_data pn_rshift do bad_keyword(@1, :bitstring) end
   bitstring ~> open_bit container_args close_bit do build_bit(@1, @2, @3) end
 
   # Map and structs
@@ -688,8 +688,8 @@ defmodule ElixirParser do
   struct_expr ~> parens_call do @1 end
 
   map ~> map_op map_args do @2 end
-  map ~> struct_op struct_expr map_args do {pn_percent, meta_from_token(@1), [@2, @3]} end
-  map ~> struct_op struct_expr eol map_args do {pn_percent, meta_from_token(@1), [@2, @4]} end
+  map ~> struct_op struct_expr map_args do {:%, meta_from_token(@1), [@2, @3]} end
+  map ~> struct_op struct_expr eol map_args do {:%, meta_from_token(@1), [@2, @4]} end
 
   defmacrop columns do
     quote do
@@ -744,8 +744,8 @@ defmodule ElixirParser do
   defp do_end_meta(ex_do, ex_end) do
     if token_metadata() do
       [
-        {:ex_do, meta_from_location(location(ex_do))},
-        {:ex_end, meta_from_location(location(ex_end))}
+        {:do, meta_from_location(location(ex_do))},
+        {:end, meta_from_location(location(ex_end))}
       ]
     else
       []
@@ -759,6 +759,11 @@ defmodule ElixirParser do
       meta_from_token(begin)
     end
   end
+
+  # Erlang BIFs/lists functions that the original grammar relied on
+  defp reverse(list), do: :lists.reverse(list)
+  defp reverse(list, tail), do: :lists.reverse(list, tail)
+  defp element(index, tuple), do: :erlang.element(index, tuple)
 
   defp append_non_empty(left, []), do: left
   defp append_non_empty(left, right), do: left ++ right
