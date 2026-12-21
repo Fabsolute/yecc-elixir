@@ -45,7 +45,7 @@ defmodule ElixirParser do
     type_op dual_op mult_op power_op concat_op range_op xor_op pipe_op stab_op when_op
     capture_int capture_op assoc_op rel_op ternary_op dot_call_op
     ex_true ex_false ex_nil ex_do eol pn_semicolon pn_comma pn_dot
-    pn_rparen pn_lparen pn_rbracket pn_lbracket pn_rbrace pn_lbrace pn_rshift pn_lshift pn_map pm_percent
+    pn_rparen pn_lparen pn_rbracket pn_lbracket pn_rbrace pn_lbrace pn_rshift pn_lshift pn_map pn_percent
     int flt char
   end
 
@@ -61,7 +61,7 @@ defmodule ElixirParser do
 
   left      ex_do            5
   right     stab_op_eol     10 # ~>
-  left      ex_comma        20
+  left      pn_comma        20
   left      in_match_op_eol 40 # <-, \\ (allowed in matches along =)
   right     when_op_eol     50 # when
   right     type_op_eol     60 # do:
@@ -770,7 +770,7 @@ defmodule ElixirParser do
   end
 
   defp handle_literal(literal, token, extra_meta) do
-    case get(:elixir_literal_encoder) do
+    case Process.get(:elixir_literal_encoder) do
       false ->
         literal
 
@@ -1513,7 +1513,7 @@ defmodule ElixirParser do
   end
 
   defp warn(line_column, message) do
-    case get(:elixir_parser_warning_file) do
+    case Process.get(:elixir_parser_warning_file) do
       nil -> :ok
       file -> :elixir_errors.erl_warn(line_column, file, message)
     end

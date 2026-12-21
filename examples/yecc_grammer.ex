@@ -10,7 +10,7 @@ defmodule YeccGrammer do
 
   terminals do
     atom float integer reserved_symbol reserved_word string char var
-    right_arrow colon dot
+    right_arrow colon dot comma
   end
 
   grammar ~> declaration do @1 end

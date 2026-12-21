@@ -52,7 +52,7 @@ defmodule Yecc.Util.Table do
     Agent.start_link(fn -> nil end, name: @table_coded)
     Agent.start_link(fn -> Map.new() end, name: @table_closure)
     Agent.start_link(fn -> Keyword.new() end, name: @table_instance)
-    Agent.start_link(fn -> {[], []} end, name: @table_reduce)
+    Agent.start_link(fn -> {[], [], []} end, name: @table_reduce)
   end
 
   def get_table_instance_root() do
@@ -97,6 +97,15 @@ defmodule Yecc.Util.Table do
 
   def pop_closure() do
     Agent.get_and_update(@table_closure, fn state -> {state, Map.new()} end) |> Map.to_list()
+  end
+
+  def get_conflicts() do
+    {reduce_reduce, shift_reduce, errors} = get(@table_reduce)
+    {Enum.uniq(reduce_reduce), Enum.uniq(shift_reduce), errors}
+  end
+
+  def store_conflict_error(conflict) do
+    store_reduce_item(2, conflict)
   end
 
   def store_reduce_reduce(n, symbol) do
@@ -284,8 +293,10 @@ defmodule Yecc.Util.Table do
     Agent.update(name, fn _ -> value end)
   end
 
-  defp store_reduce(n, symbol, table_id) do
-    Agent.update(@table_reduce, &put_elem(&1, table_id, [{n, symbol} | elem(&1, table_id)]))
+  defp store_reduce(n, symbol, table_id), do: store_reduce_item(table_id, {n, symbol})
+
+  defp store_reduce_item(table_id, item) do
+    Agent.update(@table_reduce, &put_elem(&1, table_id, [item | elem(&1, table_id)]))
   end
 
   defp get_content(content, n) when is_tuple(content), do: elem(content, n)

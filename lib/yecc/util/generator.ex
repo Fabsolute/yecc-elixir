@@ -3,7 +3,9 @@ defmodule Yecc.Util.Generator do
   alias Yecc.Util.Table
 
   def generate_functions() do
-    parse_actions = Table.get_instance_parse_actions() |> sort_parse_actions()
+    Table.get_instance_parse_actions()
+    |> sort_parse_actions()
+    |> Table.store_instance_parse_actions()
   end
 
   defp sort_parse_actions(list) do
@@ -18,7 +20,7 @@ defmodule Yecc.Util.Generator do
       &(&1 == :accept),
       &is_struct(&1, Shift),
       &is_struct(&1, Reduce),
-      &(&1 == :non_assoc)
+      &(&1 == :nonassoc)
     ]
     |> Enum.flat_map(
       &Enum.filter(look_ahead_actions, fn action ->

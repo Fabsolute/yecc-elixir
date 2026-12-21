@@ -47,6 +47,7 @@ defmodule Yecc do
       &Util.create_precedence_table/1,
       &Util.compute_parse_actions/1,
       &Util.action_conflicts/1,
+      &Util.report_conflicts/1,
       &Util.generate_functions/1
     ]
     |> Enum.each(& &1.(env.module))
@@ -76,10 +77,8 @@ defmodule Yecc do
         {tokens, unquote(all_contents)}
       end
 
-      def return_error(a, b) do
-        quote do
-          unquote(a ++ b)
-        end
+      def return_error(line, message) do
+        throw({:error, {line, __MODULE__, message}})
       end
     end
   end
@@ -187,6 +186,10 @@ defmodule Yecc do
       end
     end
 
+    for {name, _, _} <- precedences, name not in all do
+      raise "precedence declared for unknown symbol #{inspect(name)}"
+    end
+
     precedences = Enum.map(precedences, &elem(&1, 0))
 
     if precedences != Enum.uniq(precedences) do
@@ -196,7 +199,13 @@ defmodule Yecc do
 
   defp prepare_attributes(module) do
     nonterminals = Module.get_attribute(module, :nonterminals) |> Enum.sort()
-    terminals = Module.get_attribute(module, :terminals) |> Enum.sort()
+    symbol_empty = Module.get_attribute(module, :symbol_empty)
+
+    terminals =
+      Module.get_attribute(module, :terminals)
+      |> Enum.reject(&(&1 == symbol_empty))
+      |> Enum.sort()
+      |> then(&[symbol_empty | &1])
 
     Module.put_attribute(module, :terminals, terminals)
     Module.put_attribute(module, :nonterminals, [{} | nonterminals])
