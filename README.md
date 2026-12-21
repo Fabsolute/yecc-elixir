@@ -163,7 +163,12 @@ with `:global.trans/4` and the tables are cleaned up before and after each gramm
 ```bash
 mix deps.get
 mix compile
+mix test
 mix format --check-formatted
 ```
 
-There is no automated test suite yet. The example grammars were verified by hand.
+The tests (`test/yecc_test.exs`) cover precedence and associativity, empty
+rules, file-based grammars, error reporting, conflict handling, grammar
+validation and the shift-state sharing. The large example grammars in
+`examples/` are not part of the test run because compiling
+`examples/elixir_parser.ex` takes about two minutes.
