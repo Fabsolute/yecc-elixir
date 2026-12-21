@@ -1,23 +1,22 @@
 # Yecc
 
-Erlang'ın [`yecc`](https://www.erlang.org/doc/apps/parsetools/yecc.html)
-ayrıştırıcı üretecinin (LALR(1)) Elixir portu. Gramer `.yrl` dosyası yerine
-Elixir makrolarıyla yazılır, derleme sırasında ayrıştırıcı modülün içine üretilir.
-Ayrı bir derleme adımı veya üretilmiş kaynak dosya yoktur.
+An Elixir port of Erlang's [`yecc`](https://www.erlang.org/doc/apps/parsetools/yecc.html)
+parser generator. Grammars are written with Elixir macros and the parser is
+generated into your module at compile time. There is no separate build step
+and no generated source file to check in.
 
-## Neler sunar
+## Features
 
-- Elixir içinde gramer tanımı: terminaller, nonterminaller, kurallar,
-  operatör önceliği ve birleşme yönü.
-- Kural gövdeleri sıradan Elixir kodudur. `@1`, `@2`, ... sağ taraftaki
-  sembollerin değerlerine karşılık gelir.
-- Derleme zamanında çakışma tespiti ve açık hata/uyarı mesajları.
-- Üretilen ayrıştırıcıda tablo araması yoktur, her durum için bir fonksiyon
-  üretilir.
+- Grammar definition in Elixir: terminals, nonterminals, rules, operator
+  precedence and associativity.
+- Rule bodies are plain Elixir. `@1`, `@2`, ... refer to the values of the
+  symbols on the right-hand side.
+- Conflict detection at compile time with clear errors and warnings.
+- Several grammars can be compiled in the same VM.
 
-## Kurulum
+## Installation
 
-Henüz Hex'te yayımlanmadı. Git bağımlılığı olarak ekleyin:
+Not published on Hex yet. Add it as a Git dependency:
 
 ```elixir
 def deps do
@@ -27,9 +26,9 @@ def deps do
 end
 ```
 
-Elixir `~> 1.14` gerekir.
+Requires Elixir `~> 1.14`.
 
-## Hızlı başlangıç
+## Quick start
 
 ```elixir
 defmodule Arith do
@@ -52,25 +51,27 @@ Arith.parse([{:int, 1, 1}, {:plus, 1}, {:int, 1, 2}, {:times, 1}, {:int, 1, 3}])
 #=> {:ok, {:plus, 1, {:times, 2, 3}}}
 ```
 
-Token'lar `{kategori, anno, değer}` veya `{kategori, anno}` demetleridir.
-Kategori, gramerdeki terminal adıdır. `anno` konum bilgisidir (satır ya da
-herhangi bir değer). Listenin sonuna `{:__end__, anno}` otomatik eklenir.
+Tokens are tuples of the form `{category, anno, value}` or `{category, anno}`.
+The category is the name of a terminal in the grammar and `anno` is location
+information (a line number or anything else). `{:__end__, anno}` is appended to
+the token list automatically.
 
-## Gramer sözdizimi
+## Grammar syntax
 
-`use Yecc` ile başlayan bir modülde şu bildirimler kullanılır:
+Inside a module that calls `use Yecc`:
 
-| Bildirim | Anlamı |
+| Declaration | Meaning |
 |---|---|
-| `nonterminals a b c` | Nonterminal semboller. Çok satırlı için `nonterminals do ... end` |
-| `terminals x y z` | Terminal semboller. Aynı şekilde `terminals do ... end` |
-| `root a` | Başlangıç sembolü, bir nonterminal olmalı |
-| `left`, `right`, `nonassoc`, `unary` + `sembol n` | Öncelik `n` (büyük olan önce bağlanır) ve birleşme yönü |
-| `expect n` | Beklenen shift/reduce çakışması sayısı, varsayılan 0 |
-| `a ~> b c do ... end` | Üretim kuralı |
-| `a ~> __empty__ do ... end` | Boş üretim |
+| `nonterminals a b c` | Nonterminal symbols. Use `nonterminals do ... end` for several lines |
+| `terminals x y z` | Terminal symbols. Also available as `terminals do ... end` |
+| `root a` | Start symbol, must be a nonterminal |
+| `left`, `right`, `nonassoc`, `unary` followed by `symbol n` | Precedence `n` (higher binds tighter) and associativity |
+| `expect n` | Expected number of shift/reduce conflicts, defaults to 0 |
+| `a ~> b c do ... end` | Grammar rule |
+| `a ~> __empty__ do ... end` | Empty rule |
 
-Gramer ayrı dosyada da tutulabilir. Yol, `use` eden dosyanın dizinine göredir:
+The grammar can live in a separate file. The path is relative to the directory
+of the file that calls `use`:
 
 ```elixir
 defmodule MyParser do
@@ -78,80 +79,86 @@ defmodule MyParser do
 end
 ```
 
-Dosya içinde aynı bildirimler modül gövdesi olmadan yazılır.
+The file contains the same declarations without the surrounding module.
 
-Kural gövdesinde modülde tanımlı `defp` yardımcı fonksiyonlarını çağırabilirsiniz
-(`examples/example.ex` içinde `extract_token/1` gibi).
+Rule bodies can call private helper functions defined in the module
+(for example `extract_token/1` in `examples/example.ex`).
 
 ## API
 
-Üretilen modülde şu fonksiyonlar bulunur:
+The generated module defines:
 
-| Fonksiyon | Açıklama |
+| Function | Description |
 |---|---|
-| `parse(tokens)` | `{:ok, değer}` ya da `{:error, {anno, Modül, mesaj}}` döndürür |
-| `return_error(anno, mesaj)` | Kural kodundan çağrılırsa ayrıştırmayı `{:error, {anno, Modül, mesaj}}` ile durdurur |
-| `format_error(mesaj)` | Hata mesajını metne çevirir |
-| `yecc_tables/0` | Hata ayıklama için üretimde kullanılan tabloları döndürür |
+| `parse(tokens)` | Returns `{:ok, value}` or `{:error, {anno, Module, message}}` |
+| `return_error(anno, message)` | Called from rule code, stops parsing with `{:error, {anno, Module, message}}` |
+| `format_error(message)` | Turns an error message into a string |
+| `yecc_tables/0` | Returns the tables used during generation, for debugging |
 
-Sözdizimi hatası şu biçimdedir:
+A syntax error looks like this:
 
 ```elixir
 {:error, {1, Arith, ["syntax error before: ", "plus"]}}
 ```
 
-## Derleme zamanı hataları ve uyarıları
+## Compile-time errors and warnings
 
-**Hata (derleme durur):**
-- Tanımsız sembol, tanımsız kural başı, nonterminal olmayan `root`.
-- Terminal ile nonterminal aynı ada sahip, öncelik tanımı tekrarlanmış ya da
-  bilinmeyen bir sembole verilmiş.
-- Reduce/reduce çakışması veya öncelikle çözülemeyen çakışma.
+**Errors (compilation stops):**
+- Undefined symbol, undefined rule head, or a `root` that is not a nonterminal.
+- A name used both as terminal and nonterminal, a duplicated precedence
+  declaration, or a precedence for an unknown symbol.
+- Reduce/reduce conflicts and conflicts that precedence cannot resolve.
 
-**Uyarı:**
-- Shift/reduce çakışma sayısı `expect` değerinden farklıysa her çakışma ve
-  toplam sayı yazdırılır. Öncelik ve birleşme yönüyle çözülenler sayılmaz.
+**Warnings:**
+- If the number of shift/reduce conflicts differs from `expect`, every conflict
+  and the total are printed. Conflicts resolved by precedence and associativity
+  are not counted.
 
-Aynı VM'de birden çok gramer derlenebilir. Derleme `:global.trans/4` ile
-sıraya sokulur.
+## Examples
 
-## Örnekler
-
-| Dosya | İçerik |
+| File | Contents |
 |---|---|
-| `examples/example.ex` | Küçük bir liste gramer, öncelik bildirimleriyle |
-| `examples/yecc_grammer.ex` | Erlang yecc'in kendi gramerinin portu |
-| `examples/elixir_parser.ex` | Elixir ayrıştırıcısının (`elixir_parser.yrl`) portu, yaklaşık 600 durum. Derlemesi yaklaşık 2 dakika sürer |
+| `examples/example.ex` | A small list grammar with precedence declarations |
+| `examples/yecc_grammer.ex` | Port of Erlang yecc's own grammar |
+| `examples/elixir_parser.ex` | Port of the Elixir parser (`elixir_parser.yrl`), about 600 states. Compiling it takes about two minutes |
 
-## Proje yapısı
+## Project layout
 
 ```
 lib/
-  yecc.ex                  gramer DSL'i, derleme hattı, üretilen parse/1 iskeleti
+  yecc.ex                  grammar DSL, compile pipeline, parse/1 skeleton
   yecc/struct/             Rule, Item, Shift, Reduce, Ctx
-  yecc/util.ex             hattın adımlarına giriş noktaları
+  yecc/util.ex             entry points for the pipeline steps
   yecc/util/
-    states.ex              FIRST kümeleri, LALR(1) durumları, goto tablosu
-    action.ex              durumlardan shift/reduce/accept eylemleri
-    conflict.ex            çakışma tespiti, çözümü ve raporlama
-    shift_states.ex        ortak shift durumlarının paylaşımı (boyut optimizasyonu)
-    generator.ex           ayrıştırıcı kodunun üretimi
-    table.ex, code.ex, bitwise.ex   ETS/Agent tabloları, sembol kodlaması, bit maskeleri
-examples/                  örnek gramerler
-docs/PARSER.md             derleme hattı ve üretilen kodun ayrıntıları
+    states.ex              first sets, automaton states, goto table
+    action.ex              shift/reduce/accept actions per state
+    conflict.ex            conflict detection, resolution and reporting
+    shift_states.ex        sharing of identical shift states (code size)
+    generator.ex           parser code generation
+    table.ex, code.ex, bitwise.ex   ETS/Agent tables, symbol coding, bit sets
+examples/                  example grammars
 ```
 
-Ayrıştırıcının nasıl üretildiğini ve üretilen kodun yapısını merak
-ediyorsanız [docs/PARSER.md](docs/PARSER.md) dosyasına bakın.
+## How it works
 
-## Erlang yecc'ten farklar
+At compile time (`@before_compile`) the grammar is checked, the parser
+automaton and its action table are computed, conflicts are resolved with the
+precedence declarations, and the parser is emitted as ordinary private
+functions in your module: one function per state, one per reduced rule and one
+goto function per nonterminal, all calling each other in tail position. This
+follows `yecc.erl` closely, including its shift-state sharing optimizations.
 
-- Gramer Elixir makrolarıyla yazılır ve kural gövdeleri Elixir'dir.
-- Çıktı `.erl` dosyası değil, derlenen modülün içindeki `defp` fonksiyonlarıdır.
-- `parse_and_scan`, `endsymbol`, `expect_n_states` ve ayrıntılı (`verbose`)
-  rapor desteklenmez. Kullanılmayan terminal/nonterminal uyarısı verilmez.
+The computation uses named ETS tables and Agents, so compilation is serialized
+with `:global.trans/4` and the tables are cleaned up before and after each grammar.
 
-## Geliştirme
+## Differences from Erlang yecc
+
+- Grammars are written with Elixir macros and rule bodies are Elixir code.
+- The output is `defp` functions inside the compiled module, not an `.erl` file.
+- `parse_and_scan`, `endsymbol`, `expect_n_states` and the verbose report are
+  not supported. Unused terminal/nonterminal warnings are not emitted.
+
+## Development
 
 ```bash
 mix deps.get
@@ -159,4 +166,4 @@ mix compile
 mix format --check-formatted
 ```
 
-Henüz otomatik test paketi yoktur, örnek gramerlerle elle doğrulanmıştır.
+There is no automated test suite yet. The example grammars were verified by hand.
