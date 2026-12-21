@@ -119,8 +119,6 @@ defmodule Yecc.Util.Conflict do
     find_reduce_reduce([reduce | rest], ctx)
   end
 
-  # Erlang yecc relies on shift < reduce in term order (records of different
-  # size); structs are maps here, so order explicitly: accept, shift, reduce.
   defp action_rank(:accept), do: 0
   defp action_rank(%Shift{}), do: 1
   defp action_rank(%Reduce{}), do: 2
