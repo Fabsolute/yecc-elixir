@@ -13,7 +13,7 @@ defmodule Yecc.Util.Conflict do
           |> States.family()
           |> List.foldl({ctx, []}, fn {terminal, as}, {ctx, acts} ->
             ctx = %{ctx | terminal: terminal, state_n: n}
-            {action, ctx} = action_conflicts(as, ctx)
+            {action, ctx} = as |> Enum.sort_by(&action_rank/1) |> action_conflicts(ctx)
             {ctx, [{action, terminal} | acts]}
           end)
 
@@ -50,7 +50,7 @@ defmodule Yecc.Util.Conflict do
   defp action_conflicts([%Shift{precedence: {p1, ass1}} = shift | rest], ctx) do
     {reduce, ctx} = find_reduce_reduce(rest, ctx)
 
-    res = ctx.rest
+    res = ctx.res
     {p2, ass2} = reduce.precedence
     conflict = conflict(reduce, shift, ctx)
 
@@ -94,7 +94,7 @@ defmodule Yecc.Util.Conflict do
 
   defp find_reduce_reduce(
          [
-           %Reduce{head: category_1, precedence: {p1}} = reduce_1,
+           %Reduce{head: category_1, precedence: {p1, _}} = reduce_1,
            %Reduce{head: category_2, precedence: {p2, _}} = reduce_2 | rest
          ],
          ctx
@@ -118,6 +118,12 @@ defmodule Yecc.Util.Conflict do
     ctx = %{ctx | res: res}
     find_reduce_reduce([reduce | rest], ctx)
   end
+
+  # Erlang yecc relies on shift < reduce in term order (records of different
+  # size); structs are maps here, so order explicitly: accept, shift, reduce.
+  defp action_rank(:accept), do: 0
+  defp action_rank(%Shift{}), do: 1
+  defp action_rank(%Reduce{}), do: 2
 
   defp inverse(list) do
     list
