@@ -23,8 +23,6 @@ defmodule Yecc do
   end
 
   defmacro __before_compile__(env) do
-    # The tables are global named ETS tables/Agents, so only one grammar may be
-    # compiled at a time (mix compiles files in parallel).
     case :global.trans(
            {:yecc_compile, self()},
            fn -> compile_grammar(env) end,
