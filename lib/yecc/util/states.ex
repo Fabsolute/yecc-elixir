@@ -107,7 +107,7 @@ defmodule Yecc.Util.States do
       rules
       |> List.foldl({[], left_corner}, fn {head, {head, [symbol | _]}}, {q, left_corner} ->
         case Table.lookup_inverted_symbol(symbol) do
-          {_, num} when num > 0 ->
+          {_, num} when num >= 0 ->
             {[xref.(head) | q], Bitwise.set_add(num, 0) |> upd_first(head, left_corner)}
 
           _ ->
@@ -351,6 +351,7 @@ defmodule Yecc.Util.States do
     end
 
     Table.pop_closure()
+    |> List.keysort(0)
     |> state_items([], [])
   end
 
@@ -406,13 +407,20 @@ defmodule Yecc.Util.States do
   end
 
   defp check_states(new_state, state_id, state_table) do
-    try do
-      n = Table.lookup_element_state_id(state_id)
-      {_, old_state} = lookup_state(state_table, n)
-      check_state1(new_state, old_state, [], n)
-    rescue
-      _ -> :add
+    case lookup_state_id(state_id) do
+      {:ok, n} ->
+        {_, old_state} = lookup_state(state_table, n)
+        check_state1(new_state, old_state, [], n)
+
+      :error ->
+        :add
     end
+  end
+
+  defp lookup_state_id(state_id) do
+    {:ok, Table.lookup_element_state_id(state_id)}
+  rescue
+    ArgumentError -> :error
   end
 
   defp check_state1(

@@ -13,7 +13,7 @@ defmodule Yecc.Util.Conflict do
           |> States.family()
           |> List.foldl({ctx, []}, fn {terminal, as}, {ctx, acts} ->
             ctx = %{ctx | terminal: terminal, state_n: n}
-            {action, ctx} = action_conflicts(as, ctx)
+            {action, ctx} = as |> Enum.sort_by(&action_rank/1) |> action_conflicts(ctx)
             {ctx, [{action, terminal} | acts]}
           end)
 
@@ -25,6 +25,38 @@ defmodule Yecc.Util.Conflict do
     |> Table.store_instance_parse_actions()
   end
 
+  def report_conflicts(expect, _root) do
+    {reduce_reduce, shift_reduce, errors} = Table.get_conflicts()
+
+    if errors != [] do
+      details =
+        errors
+        |> Enum.reverse()
+        |> Enum.map_join("\n", fn {symbol, state, _, conflict} ->
+          "  state #{state}, symbol #{inspect(symbol)}: #{inspect(conflict)}"
+        end)
+
+      raise CompileError, description: "yecc: unresolved grammar conflicts:\n" <> details
+    end
+
+    for {state, symbol} <- Enum.sort(reduce_reduce) do
+      IO.warn("yecc: reduce/reduce conflict in state #{state} on #{inspect(symbol)}", [])
+    end
+
+    if length(shift_reduce) != expect do
+      for {state, symbol} <- Enum.sort(shift_reduce) do
+        IO.warn("yecc: shift/reduce conflict in state #{state} on #{inspect(symbol)}", [])
+      end
+
+      IO.warn(
+        "yecc: #{length(shift_reduce)} shift/reduce conflicts, expected #{expect}",
+        []
+      )
+    end
+
+    :ok
+  end
+
   defp action_conflicts([action], ctx), do: {action, ctx}
 
   defp action_conflicts(
@@ -34,7 +66,7 @@ defmodule Yecc.Util.Conflict do
          ],
          ctx
        )
-       when pos == :a and precedence == {0, :none} do
+       when pos == :a or precedence == {0, :none} do
     action_conflicts([shift | as], ctx)
   end
 
@@ -43,14 +75,14 @@ defmodule Yecc.Util.Conflict do
          ctx
        ) do
     conflict = conflict(shift_1, shift_2, ctx)
-    add_conflict(conflict)
+    conflict_error(conflict)
     {shift_1, ctx}
   end
 
   defp action_conflicts([%Shift{precedence: {p1, ass1}} = shift | rest], ctx) do
     {reduce, ctx} = find_reduce_reduce(rest, ctx)
 
-    res = ctx.rest
+    res = ctx.res
     {p2, ass2} = reduce.precedence
     conflict = conflict(reduce, shift, ctx)
 
@@ -75,7 +107,7 @@ defmodule Yecc.Util.Conflict do
         {shift, ctx}
 
       true ->
-        add_conflict(conflict)
+        conflict_error(conflict)
         {shift, ctx}
     end
   end
@@ -88,13 +120,13 @@ defmodule Yecc.Util.Conflict do
 
   defp find_reduce_reduce([:accept, %Reduce{} = reduce | rest], ctx) do
     conflict = conflict(reduce, :accept, ctx)
-    add_conflict(conflict)
+    conflict_error(conflict)
     find_reduce_reduce([reduce | rest], ctx)
   end
 
   defp find_reduce_reduce(
          [
-           %Reduce{head: category_1, precedence: {p1}} = reduce_1,
+           %Reduce{head: category_1, precedence: {p1, _}} = reduce_1,
            %Reduce{head: category_2, precedence: {p2, _}} = reduce_2 | rest
          ],
          ctx
@@ -111,13 +143,17 @@ defmodule Yecc.Util.Conflict do
           {reduce_2, [{conflict, category_2} | res]}
 
         true ->
-          add_conflict(conflict)
+          conflict_error(conflict)
           {reduce_1, res}
       end
 
     ctx = %{ctx | res: res}
     find_reduce_reduce([reduce | rest], ctx)
   end
+
+  defp action_rank(:accept), do: 0
+  defp action_rank(%Shift{}), do: 1
+  defp action_rank(%Reduce{}), do: 2
 
   defp inverse(list) do
     list
@@ -157,6 +193,11 @@ defmodule Yecc.Util.Conflict do
       end
 
     {symbol, n, {reduce_1, rule_number_1}, conflict}
+  end
+
+  defp conflict_error(conflict) do
+    add_conflict(conflict)
+    Table.store_conflict_error(conflict)
   end
 
   defp add_conflict(conflict) do

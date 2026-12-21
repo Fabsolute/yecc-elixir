@@ -12,6 +12,34 @@ defmodule Yecc.Util.Table do
   @table_closure :yecc_table_closure
   @table_reduce :yecc_table_reduce
 
+  def cleanup_tables() do
+    for table <- [
+          @table_state_id,
+          @table_goto,
+          @table_symbol,
+          @table_inverted_symbol,
+          @table_precedences,
+          @table_action
+        ],
+        :ets.whereis(table) != :undefined do
+      :ets.delete(table)
+    end
+
+    for agent <- [
+          @table_rhs,
+          @table_info,
+          @table_coded,
+          @table_closure,
+          @table_instance,
+          @table_reduce
+        ],
+        pid = Process.whereis(agent) do
+      Agent.stop(pid)
+    end
+
+    :ok
+  end
+
   def initialize_tables() do
     :ets.new(@table_state_id, [:set, :named_table])
     :ets.new(@table_goto, [:bag, :named_table])
@@ -24,7 +52,7 @@ defmodule Yecc.Util.Table do
     Agent.start_link(fn -> nil end, name: @table_coded)
     Agent.start_link(fn -> Map.new() end, name: @table_closure)
     Agent.start_link(fn -> Keyword.new() end, name: @table_instance)
-    Agent.start_link(fn -> {[], []} end, name: @table_reduce)
+    Agent.start_link(fn -> {[], [], []} end, name: @table_reduce)
   end
 
   def get_table_instance_root() do
@@ -71,6 +99,15 @@ defmodule Yecc.Util.Table do
     Agent.get_and_update(@table_closure, fn state -> {state, Map.new()} end) |> Map.to_list()
   end
 
+  def get_conflicts() do
+    {reduce_reduce, shift_reduce, errors} = get(@table_reduce)
+    {Enum.uniq(reduce_reduce), Enum.uniq(shift_reduce), errors}
+  end
+
+  def store_conflict_error(conflict) do
+    store_reduce_item(2, conflict)
+  end
+
   def store_reduce_reduce(n, symbol) do
     store_reduce(n, symbol, 0)
   end
@@ -97,6 +134,22 @@ defmodule Yecc.Util.Table do
 
   def store_instance_parse_actions(value) do
     store(@table_instance, :parse_actions, value)
+  end
+
+  def store_instance_state_reprs(value) do
+    store(@table_instance, :state_reprs, value)
+  end
+
+  def store_instance_partial_shift_states(value) do
+    store(@table_instance, :partial_shift_states, value)
+  end
+
+  def get_instance_state_reprs() do
+    get(@table_instance, :state_reprs)
+  end
+
+  def get_instance_partial_shift_states() do
+    get(@table_instance, :partial_shift_states)
   end
 
   def store_instance_state_table(value) do
@@ -208,6 +261,14 @@ defmodule Yecc.Util.Table do
     get(@table_instance, :rule_pointer_to_rule)
   end
 
+  def get_content(:state_reprs) do
+    get(@table_instance, :state_reprs)
+  end
+
+  def get_content(:partial_shift_states) do
+    get(@table_instance, :partial_shift_states)
+  end
+
   def get_content(:get_states) do
     get(@table_instance, :state_table)
   end
@@ -256,8 +317,10 @@ defmodule Yecc.Util.Table do
     Agent.update(name, fn _ -> value end)
   end
 
-  defp store_reduce(n, symbol, table_id) do
-    Agent.update(@table_reduce, &put_elem(&1, table_id, [{n, symbol} | elem(&1, table_id)]))
+  defp store_reduce(n, symbol, table_id), do: store_reduce_item(table_id, {n, symbol})
+
+  defp store_reduce_item(table_id, item) do
+    Agent.update(@table_reduce, &put_elem(&1, table_id, [item | elem(&1, table_id)]))
   end
 
   defp get_content(content, n) when is_tuple(content), do: elem(content, n)

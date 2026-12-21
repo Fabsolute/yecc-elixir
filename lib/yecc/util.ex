@@ -86,6 +86,13 @@ defmodule Yecc.Util do
     Conflict.action_conflicts()
   end
 
+  def report_conflicts(module) do
+    Conflict.report_conflicts(
+      Module.get_attribute(module, :expect),
+      Module.get_attribute(module, :root)
+    )
+  end
+
   def generate_functions(_) do
     Generator.generate_functions()
   end

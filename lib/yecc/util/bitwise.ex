@@ -2,12 +2,10 @@ defmodule Yecc.Util.Bitwise do
   import Bitwise
 
   def set_add(num, bm) do
-    import Bitwise
     1 <<< num ||| bm
   end
 
   def set_union(bm1, bm2) do
-    import Bitwise
     bm1 ||| bm2
   end
 

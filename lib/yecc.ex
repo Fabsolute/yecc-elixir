@@ -23,6 +23,19 @@ defmodule Yecc do
   end
 
   defmacro __before_compile__(env) do
+    case :global.trans(
+           {:yecc_compile, self()},
+           fn -> compile_grammar(env) end,
+           [node()],
+           :infinity
+         ) do
+      :aborted -> raise "could not acquire the yecc compile lock"
+      result -> result
+    end
+  end
+
+  defp compile_grammar(env) do
+    Util.Table.cleanup_tables()
     Util.Table.initialize_tables()
 
     [
@@ -34,9 +47,11 @@ defmodule Yecc do
       &Util.create_precedence_table/1,
       &Util.compute_parse_actions/1,
       &Util.action_conflicts/1,
-      &Util.generate_functions/1
+      &Util.report_conflicts/1
     ]
     |> Enum.each(& &1.(env.module))
+
+    generated = Util.generate_functions(env.module)
 
     table_contents =
       [
@@ -46,7 +61,9 @@ defmodule Yecc do
         :rule_pointer_rhs,
         :rule_pointer_info,
         :get_states,
-        :parse_actions
+        :parse_actions,
+        :state_reprs,
+        :partial_shift_states
       ]
       |> Enum.map(&{&1, Util.Table.get_content(&1)})
 
@@ -56,16 +73,55 @@ defmodule Yecc do
 
     all_contents = (contents ++ table_contents) |> Macro.escape()
 
+    Util.Table.cleanup_tables()
+
     quote do
-      def parse(tokens) do
-        {tokens, unquote(all_contents)}
+      @doc false
+      def yecc_tables, do: unquote(all_contents)
+
+      @doc """
+      Parses a list of tokens (`{category, anno, value}` or `{category, anno}`).
+      Returns `{:ok, value}` or `{:error, {anno, module, message}}`.
+      """
+      def parse(tokens) when is_list(tokens) do
+        yeccpars1(tokens ++ [{:__end__, yecc_end_anno(tokens)}], 0, [], [])
+      catch
+        :throw, {:error, {_, __MODULE__, _}} = error -> error
       end
 
-      def return_error(a, b) do
-        quote do
-          unquote(a ++ b)
+      def return_error(line, message) do
+        throw({:error, {line, __MODULE__, message}})
+      end
+
+      def format_error(message) do
+        case message do
+          [_ | _] -> message |> List.flatten() |> Enum.map_join(&to_string/1)
+          _ -> to_string(message)
         end
       end
+
+      defp yecc_end_anno([]), do: 1
+      defp yecc_end_anno(tokens), do: tokens |> List.last() |> elem(1)
+
+      defp yeccpars1([t | ts], state, ss, stack) do
+        yeccpars2(state, elem(t, 0), ss, stack, t, ts)
+      end
+
+      defp yeccpars1([], _state, _ss, _stack) do
+        {:error, {:end_of_tokens, __MODULE__, ["unexpected end of tokens"]}}
+      end
+
+      defp yeccerror(token) do
+        text =
+          case token do
+            {_category, _anno, value} -> inspect(value)
+            {category, _anno} -> Atom.to_string(category)
+          end
+
+        {:error, {elem(token, 1), __MODULE__, ["syntax error before: ", text]}}
+      end
+
+      unquote_splicing(generated)
     end
   end
 
@@ -131,7 +187,7 @@ defmodule Yecc do
   defmacro load(nil), do: nil
 
   defmacro load(file) do
-    [Path.dirname(__ENV__.file), file]
+    [Path.dirname(__CALLER__.file), file]
     |> Path.join()
     |> File.read!()
     |> Code.string_to_quoted!()
@@ -158,6 +214,24 @@ defmodule Yecc do
       raise "terminals and nonterminals should be unique"
     end
 
+    if root not in nonterminals do
+      raise "root #{inspect(root)} is not a declared nonterminal"
+    end
+
+    for %Rule{symbols: [head | body]} <- rules do
+      if head not in nonterminals do
+        raise "rule head #{inspect(head)} is not a declared nonterminal"
+      end
+
+      for symbol <- body, symbol not in all do
+        raise "undeclared symbol #{inspect(symbol)} in rule for #{inspect(head)}"
+      end
+    end
+
+    for {name, _, _} <- precedences, name not in all do
+      raise "precedence declared for unknown symbol #{inspect(name)}"
+    end
+
     precedences = Enum.map(precedences, &elem(&1, 0))
 
     if precedences != Enum.uniq(precedences) do
@@ -167,7 +241,13 @@ defmodule Yecc do
 
   defp prepare_attributes(module) do
     nonterminals = Module.get_attribute(module, :nonterminals) |> Enum.sort()
-    terminals = Module.get_attribute(module, :terminals) |> Enum.sort()
+    symbol_empty = Module.get_attribute(module, :symbol_empty)
+
+    terminals =
+      Module.get_attribute(module, :terminals)
+      |> Enum.reject(&(&1 == symbol_empty))
+      |> Enum.sort()
+      |> then(&[symbol_empty | &1])
 
     Module.put_attribute(module, :terminals, terminals)
     Module.put_attribute(module, :nonterminals, [{} | nonterminals])
