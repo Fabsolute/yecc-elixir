@@ -1,4 +1,6 @@
 defmodule Yecc.Util.Action do
+  @moduledoc false
+
   @accept {}
 
   alias Yecc.Struct.{Item, Rule, Reduce, Shift}

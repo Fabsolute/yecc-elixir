@@ -1,4 +1,6 @@
 defmodule Yecc.Util.Bitwise do
+  @moduledoc false
+
   import Bitwise
 
   def set_add(num, bm) do

@@ -1,4 +1,6 @@
 defmodule Yecc.Util do
+  @moduledoc false
+
   alias Yecc.Util.{Table, States, Code, Action, Conflict, Generator}
 
   def replace_args(args) do
@@ -53,7 +55,7 @@ defmodule Yecc.Util do
 
     tables =
       Enum.zip(terminals, 0..length(terminals)) ++
-        Enum.zip(nonterminals, -1..-length(nonterminals))
+        Enum.zip(nonterminals, -1..-length(nonterminals)//-1)
 
     Table.store_symbols(tables)
     Table.store_instance_root(root)

@@ -1,7 +1,57 @@
 defmodule Yecc do
+  @moduledoc """
+  A parser generator: an Elixir port of Erlang's `:yecc`.
+
+  `use Yecc` in a module, describe the grammar with the macros below, and the
+  module gets a parser at compile time.
+
+  ## Example
+
+      defmodule Arith do
+        use Yecc
+
+        nonterminals e
+        terminals plus times int
+        root e
+
+        left plus 10
+        left times 20
+
+        e ~> e plus e do {:plus, @1, @3} end
+        e ~> e times e do {:times, @1, @3} end
+        e ~> int do elem(@1, 2) end
+      end
+
+      Arith.parse([{:int, 1, 1}, {:plus, 1}, {:int, 1, 2}, {:times, 1}, {:int, 1, 3}])
+      #=> {:ok, {:plus, 1, {:times, 2, 3}}}
+
+  Tokens are `{category, anno, value}` or `{category, anno}` tuples, where
+  `category` is the name of a terminal and `anno` is location information.
+
+  ## Options
+
+    * `:file` - reads the grammar from a file, relative to the directory of the
+      file that calls `use Yecc`. The file contains the same declarations without
+      the surrounding module.
+
+  ## Generated functions
+
+    * `parse(tokens)` - returns `{:ok, value}` or `{:error, {anno, module, message}}`
+    * `return_error(anno, message)` - called from the code of a rule, stops parsing
+      with an error
+    * `format_error(message)` - turns an error message into a string
+
+  ## Compile time errors
+
+  Invalid grammars, reduce/reduce conflicts and conflicts that precedence cannot
+  resolve stop the compilation. Shift/reduce conflicts are reported as warnings
+  when their number differs from `expect/1`.
+  """
+
   alias Yecc.Util
   alias Yecc.Struct.Rule
 
+  @doc false
   defmacro __using__(opts) do
     file = Keyword.get(opts, :file)
 
@@ -22,6 +72,7 @@ defmodule Yecc do
     end
   end
 
+  @doc false
   defmacro __before_compile__(env) do
     case :global.trans(
            {:yecc_compile, self()},
@@ -125,6 +176,19 @@ defmodule Yecc do
     end
   end
 
+  @doc """
+  Defines a grammar rule.
+
+      e ~> e plus e do {:plus, @1, @3} end
+
+  The left-hand side is a nonterminal, the right-hand side a list of symbols
+  followed by the code of the rule. In the code `@1`, `@2`, ... are the values of
+  the symbols: the token for a terminal, the result of its rule for a nonterminal.
+
+  Use `__empty__` as the right-hand side for an empty rule:
+
+      opt ~> __empty__ do nil end
+  """
   defmacro {name, _meta, nil} ~> context do
     {context, right} =
       Util.get_names(context)
@@ -138,6 +202,9 @@ defmodule Yecc do
     end
   end
 
+  @doc """
+  Declares the start symbol of the grammar. It must be a nonterminal.
+  """
   defmacro root(context) do
     [context] = Util.get_names(context)
 
@@ -146,12 +213,22 @@ defmodule Yecc do
     end
   end
 
+  @doc """
+  Declares the expected number of shift/reduce conflicts, 0 by default.
+  """
   defmacro expect(value) do
     quote do
       @expect unquote(value)
     end
   end
 
+  @doc """
+  Declares the nonterminal symbols.
+
+      nonterminals list elems elem
+
+  A `do` block can be used to declare them on several lines.
+  """
   defmacro nonterminals(context) do
     context = context |> Util.clear_context() |> Enum.flat_map(&Util.get_names/1)
 
@@ -160,6 +237,13 @@ defmodule Yecc do
     end
   end
 
+  @doc """
+  Declares the terminal symbols, the categories of the tokens.
+
+      terminals plus times int
+
+  A `do` block can be used to declare them on several lines.
+  """
   defmacro terminals(context) do
     context = context |> Util.clear_context() |> Enum.flat_map(&Util.get_names/1)
 
@@ -169,6 +253,13 @@ defmodule Yecc do
   end
 
   for precedence_name <- [:right, :left, :nonassoc, :unary] do
+    @doc """
+    Declares `#{precedence_name}` operators with a precedence.
+
+        #{precedence_name} symbol 10
+
+    A higher number binds tighter.
+    """
     defmacro unquote(:"#{precedence_name}")(context) do
       {precedence, context} =
         Util.get_names(context)
@@ -184,6 +275,7 @@ defmodule Yecc do
     end
   end
 
+  @doc false
   defmacro load(nil), do: nil
 
   defmacro load(file) do

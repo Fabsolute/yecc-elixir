@@ -1,4 +1,6 @@
 defmodule Yecc.Util.Table do
+  @moduledoc false
+
   @table_state_id :yecc_table_state_id
   @table_goto :yecc_table_goto
   @table_symbol :yecc_table_symbol

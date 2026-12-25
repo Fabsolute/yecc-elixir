@@ -1,4 +1,6 @@
 defmodule Yecc.Util.Code do
+  @moduledoc false
+
   alias Yecc.Util.{Table, Bitwise}
 
   def create_codeds(rules, nonterminals) do

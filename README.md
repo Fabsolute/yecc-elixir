@@ -16,12 +16,12 @@ and no generated source file to check in.
 
 ## Installation
 
-Not published on Hex yet. Add it as a Git dependency:
+Add `yecc` to your list of dependencies in `mix.exs`:
 
 ```elixir
 def deps do
   [
-    {:yecc, github: "Fabsolute/yecc-elixir"}
+    {:yecc, "~> 0.1.0"}
   ]
 end
 ```

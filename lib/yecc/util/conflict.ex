@@ -1,4 +1,6 @@
 defmodule Yecc.Util.Conflict do
+  @moduledoc false
+
   alias Yecc.Struct.{Ctx, Shift, Reduce}
   alias Yecc.Util.{Table, States, Action}
 

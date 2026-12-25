@@ -33,8 +33,8 @@ defmodule YeccGrammer do
   attached_code ~> __empty__ do
      {:erlang_code,[{
         :atom,
-        :erl_anno.set_text('__undefined__', :erl_anno.new(0)),
-        __undefined__
+        :erl_anno.set_text(~c"__undefined__", :erl_anno.new(0)),
+        :__undefined__
         }]}
   end
 

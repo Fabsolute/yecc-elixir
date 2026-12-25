@@ -1,4 +1,6 @@
 defmodule Yecc.Util.States do
+  @moduledoc false
+
   alias Yecc.Struct.{Item, Rule}
   alias Yecc.Util.{Table, Bitwise, Code}
 

@@ -1,15 +1,16 @@
 defmodule Yecc.Util.ShiftStates do
-  @moduledoc """
-  Port of `find_identical_shift_states/1` and `find_partial_shift_states/2`
-  from Erlang's `yecc.erl`.
+  @moduledoc false
 
-  States are given as `[{state_number, [{look_ahead, action}]}]`, sorted by
-  state number, as produced by `Yecc.Util.Generator`.
-  """
+  # Port of `find_identical_shift_states/1` and `find_partial_shift_states/2`
+  # from Erlang's `yecc.erl`.
+  #
+  # States are given as `[{state_number, [{look_ahead, action}]}]`, sorted by
+  # state number, as produced by `Yecc.Util.Generator`.
 
   alias Yecc.Struct.Shift
 
   defmodule PartData do
+    @moduledoc false
     defstruct name: nil, eq_state: [], actions: [], n_actions: 0, states: []
   end
 
